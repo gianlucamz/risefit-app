@@ -140,9 +140,9 @@ export default function ProgressoETreinosScreen() {
 
   const planoAtivo = planos.find((p) => p.ativo) ?? planos[0] ?? null;
   const divisoes = obterDivisoesDoPlano(planoAtivo);
-  const resumo = calcularResumoSemanal(progresso, divisoes.length);
+  const resumo = calcularResumoSemanal(progresso);
   const percentualSemana = calcularPercentualProgresso(
-    resumo.treinosConcluidos,
+    resumo.treinosExibidos,
     resumo.metaTreinos,
   );
   const proximaDivisaoPendente =
@@ -302,7 +302,7 @@ export default function ProgressoETreinosScreen() {
 
               <View style={styles.ringRow}>
                 <AnelProgresso
-                  concluidos={resumo.treinosConcluidos}
+                  concluidos={resumo.treinosExibidos}
                   meta={resumo.metaTreinos}
                 />
                 <View style={styles.ringLabels}>
@@ -310,9 +310,9 @@ export default function ProgressoETreinosScreen() {
                     Progresso semanal ({percentualSemana}%)
                   </Text>
                   <Text style={styles.mutedText}>
-                    {percentualSemana >= 100
-                      ? 'Meta da semana atingida!'
-                      : 'Complete suas sessões para fechar a semana.'}
+                    {resumo.treinosConcluidos > resumo.metaTreinos
+                      ? `${resumo.treinosConcluidos} treinos concluídos · ${resumo.periodoSemana}`
+                      : `${percentualSemana >= 100 ? 'Meta da semana atingida!' : 'Semana'} · ${resumo.periodoSemana}`}
                   </Text>
                 </View>
               </View>
@@ -320,9 +320,11 @@ export default function ProgressoETreinosScreen() {
               <View style={styles.metricsRow}>
                 <View style={styles.metricBox}>
                   <Text style={styles.metricValue}>
-                    {resumo.treinosConcluidos}/{resumo.metaTreinos}
+                    {resumo.treinosExibidos}/{resumo.metaTreinos}
                   </Text>
-                  <Text style={styles.metricLabel}>Treinos</Text>
+                  <Text style={styles.metricLabel}>
+                    Treinos ({resumo.treinosConcluidos} total)
+                  </Text>
                 </View>
                 <View style={styles.metricBox}>
                   <Text style={styles.metricValue}>
@@ -375,57 +377,6 @@ export default function ProgressoETreinosScreen() {
                   Registrar cardio (30 min · 240 kcal)
                 </Text>
               </TouchableOpacity>
-
-              {proximaDivisaoPendente && planoAtivo && (
-                <TouchableOpacity
-                  style={styles.quickSessionButton}
-                  onPress={async () => {
-                    if (registrandoSessao) return;
-                    try {
-                      setRegistrandoSessao(true);
-                      await registrarConclusaoProgressoAPI(usuario.id, {
-                        planoId: planoAtivo.id,
-                        dia: proximaDivisaoPendente.dia,
-                        codigoTreino: proximaDivisaoPendente.codigo,
-                        tipo: 'treino',
-                        duracaoSeg: Math.max(
-                          1800,
-                          proximaDivisaoPendente.exercicios.length * 420,
-                        ),
-                        caloriasKcal: Math.max(
-                          180,
-                          proximaDivisaoPendente.exercicios.length * 55,
-                        ),
-                      });
-                      const atualizado = await obterProgressoAlunoAPI(
-                        usuario.id,
-                      );
-                      setProgresso(atualizado);
-                      Alert.alert(
-                        'Treino registrado',
-                        `${proximaDivisaoPendente.codigo} salvo no seu histórico semanal.`,
-                      );
-                    } catch (error) {
-                      Alert.alert(
-                        'Erro ao concluir treino',
-                        error instanceof Error
-                          ? error.message
-                          : 'Não foi possível registrar o treino.',
-                      );
-                    } finally {
-                      setRegistrandoSessao(false);
-                    }
-                  }}
-                  disabled={registrandoSessao}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.quickSessionButtonText}>
-                    {registrandoSessao
-                      ? 'Registrando...'
-                      : `Concluir ${proximaDivisaoPendente.codigo}`}
-                  </Text>
-                </TouchableOpacity>
-              )}
             </View>
 
             {/* Card 2: Histórico recente */}
@@ -821,20 +772,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#111827',
     marginBottom: 2,
-  },
-  quickSessionButton: {
-    marginTop: 10,
-    backgroundColor: '#f5f3ff',
-    borderWidth: 1,
-    borderColor: '#ddd6fe',
-    borderRadius: 10,
-    paddingVertical: 11,
-    alignItems: 'center',
-  },
-  quickSessionButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#7c3aed',
   },
   metricBox: {
     flex: 1,

@@ -33,6 +33,7 @@ import {
   formatarDescanso,
   formatarDetalhesExercicio,
   formatarDuracao,
+  obterChaveSemanaDomingo,
   obterDivisoesDoPlano,
 } from "../services/treinos";
 
@@ -108,15 +109,18 @@ export default function StudentAreaScreen() {
 
   const planoAtivo = planos.find((p) => p.ativo) ?? planos[0] ?? null;
   const divisoes = obterDivisoesDoPlano(planoAtivo);
-  const resumoSemana = calcularResumoSemanal(progresso, divisoes.length);
+  const resumoSemana = calcularResumoSemanal(progresso);
   const percentualSemana = calcularPercentualProgresso(
-    resumoSemana.treinosConcluidos,
+    resumoSemana.treinosExibidos,
     resumoSemana.metaTreinos,
   );
+  const chaveSemanaAtual = obterChaveSemanaDomingo();
+  const totalSessoesSemana = (progresso?.registros ?? []).filter(
+    (r) => r.chaveSemana === chaveSemanaAtual,
+  ).length;
 
   const proximaDivisaoPendente =
-    divisoes.find((d) => !resumoSemana.diasTreinoConcluidos.has(d.dia)) ??
-    null;
+    divisoes.find((d) => !resumoSemana.diasTreinoConcluidos.has(d.dia)) ?? null;
 
   const divisaoAtiva =
     (diaSelecionado !== null
@@ -135,7 +139,7 @@ export default function StudentAreaScreen() {
       id: "time",
       label: "Tempo de treino",
       value: formatarDuracao(resumoSemana.totalDuracaoSeg),
-      diff: `${resumoSemana.treinosConcluidos} sessão(ões)`,
+      diff: `${totalSessoesSemana} sessão(ões)`,
       icon: "clock" as const,
     },
     {
@@ -406,7 +410,7 @@ export default function StudentAreaScreen() {
 
             <View style={styles.progressSection}>
               <AnelProgresso
-                concluidos={resumoSemana.treinosConcluidos}
+                concluidos={resumoSemana.treinosExibidos}
                 meta={resumoSemana.metaTreinos}
               />
 
@@ -415,65 +419,12 @@ export default function StudentAreaScreen() {
                   Treino ({percentualSemana}%)
                 </Text>
                 <Text style={styles.progressSubtitle}>
-                  {percentualSemana >= 100
-                    ? "Meta semanal concluída!"
-                    : "Treinos concluídos na semana"}
+                  {resumoSemana.treinosConcluidos > resumoSemana.metaTreinos
+                    ? `${resumoSemana.treinosConcluidos} treinos concluídos · ${resumoSemana.periodoSemana}`
+                    : `${percentualSemana >= 100 ? "Meta semanal concluída!" : "Treinos concluídos"} · ${resumoSemana.periodoSemana}`}
                 </Text>
               </View>
             </View>
-
-            {proximaDivisaoPendente && planoAtivo && (
-              <TouchableOpacity
-                style={[
-                  styles.quickProgressButton,
-                  concluindoTreino && styles.completeWorkoutButtonDisabled,
-                ]}
-                onPress={async () => {
-                  if (concluindoTreino) return;
-                  try {
-                    setConcluindoTreino(true);
-                    await registrarConclusaoProgressoAPI(usuario.id, {
-                      planoId: planoAtivo.id,
-                      dia: proximaDivisaoPendente.dia,
-                      codigoTreino: proximaDivisaoPendente.codigo,
-                      tipo: "treino",
-                      duracaoSeg: Math.max(
-                        1800,
-                        proximaDivisaoPendente.exercicios.length * 420,
-                      ),
-                      caloriasKcal: Math.max(
-                        180,
-                        proximaDivisaoPendente.exercicios.length * 55,
-                      ),
-                    });
-                    const progressoAtualizado =
-                      await obterProgressoAlunoAPI(usuario.id);
-                    setProgresso(progressoAtualizado);
-                    Alert.alert(
-                      "Treino registrado!",
-                      `${proximaDivisaoPendente.codigo} adicionado ao resumo semanal.`,
-                    );
-                  } catch (error) {
-                    Alert.alert(
-                      "Erro ao registrar treino",
-                      error instanceof Error
-                        ? error.message
-                        : "Não foi possível registrar a conclusão.",
-                    );
-                  } finally {
-                    setConcluindoTreino(false);
-                  }
-                }}
-                activeOpacity={0.85}
-                disabled={concluindoTreino}
-              >
-                <Text style={styles.quickProgressButtonText}>
-                  {concluindoTreino
-                    ? "Registrando..."
-                    : `Registrar ${proximaDivisaoPendente.codigo} agora`}
-                </Text>
-              </TouchableOpacity>
-            )}
 
             <View style={styles.statsList}>
               {weeklyStats.map((stat, index) => (
@@ -900,22 +851,8 @@ const styles = StyleSheet.create({
   progressSection: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 16,
+    marginBottom: 20,
     gap: 18,
-  },
-  quickProgressButton: {
-    backgroundColor: "#f5f3ff",
-    borderWidth: 1,
-    borderColor: "#ddd6fe",
-    borderRadius: 10,
-    paddingVertical: 10,
-    alignItems: "center",
-    marginBottom: 14,
-  },
-  quickProgressButtonText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#7c3aed",
   },
   progressLabels: {
     flex: 1,

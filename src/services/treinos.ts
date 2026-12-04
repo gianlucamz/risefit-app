@@ -88,10 +88,33 @@ export function obterChaveSemanaDomingo(dataBase: Date = new Date()): string {
   return `${ano}-${mes}-${dia}`;
 }
 
+function formatarDataCurta(data: Date): string {
+  const dia = String(data.getDate()).padStart(2, '0');
+  const mes = String(data.getMonth() + 1).padStart(2, '0');
+  return `${dia}/${mes}`;
+}
+
+export function obterPeriodoSemana(dataBase: Date = new Date()): string {
+  const domingo = new Date(
+    dataBase.getFullYear(),
+    dataBase.getMonth(),
+    dataBase.getDate(),
+  );
+  domingo.setDate(domingo.getDate() - domingo.getDay());
+
+  const sabado = new Date(domingo);
+  sabado.setDate(domingo.getDate() + 6);
+
+  return `${formatarDataCurta(domingo)} a ${formatarDataCurta(sabado)}`;
+}
+
 export function formatarDuracao(segundos: number): string {
-  const total = Math.max(0, Math.round(segundos));
-  const horas = Math.floor(total / 3600);
-  const minutos = Math.floor((total % 3600) / 60);
+  if (!Number.isFinite(segundos) || segundos <= 0) {
+    return '0h 00min';
+  }
+  const minutosTotais = Math.max(1, Math.round(segundos / 60));
+  const horas = Math.floor(minutosTotais / 60);
+  const minutos = minutosTotais % 60;
   return `${horas}h ${String(minutos).padStart(2, '0')}min`;
 }
 
@@ -117,9 +140,13 @@ export function formatarDetalhesExercicio(
   return partes.join(' · ');
 }
 
+export const META_SEMANAL_TREINOS = 5;
+
 export interface ResumoSemanalCalculado {
   treinosConcluidos: number;
+  treinosExibidos: number;
   metaTreinos: number;
+  periodoSemana: string;
   totalDuracaoSeg: number;
   totalCaloriasKcal: number;
   diasTreinoConcluidos: Set<number>;
@@ -127,9 +154,9 @@ export interface ResumoSemanalCalculado {
 
 export function calcularResumoSemanal(
   progresso: ProgressoAlunoAPI | null,
-  totalDivisoes: number,
 ): ResumoSemanalCalculado {
-  const chaveAtual = obterChaveSemanaDomingo();
+  const agora = new Date();
+  const chaveAtual = obterChaveSemanaDomingo(agora);
   const registrosSemana = (progresso?.registros ?? []).filter(
     (r) => r.chaveSemana === chaveAtual,
   );
@@ -142,7 +169,7 @@ export function calcularResumoSemanal(
   for (const reg of registrosSemana) {
     totalDuracaoSeg += reg.duracaoSeg || 0;
     totalCaloriasKcal += reg.caloriasKcal || 0;
-    if (reg.tipo === 'treino') {
+    if (reg.tipo !== 'cardio') {
       treinosCount += 1;
       if (typeof reg.dia === 'number' && reg.dia > 0) {
         diasTreinoConcluidos.add(reg.dia);
@@ -152,7 +179,9 @@ export function calcularResumoSemanal(
 
   return {
     treinosConcluidos: treinosCount,
-    metaTreinos: totalDivisoes > 0 ? totalDivisoes : 5,
+    treinosExibidos: Math.min(treinosCount, META_SEMANAL_TREINOS),
+    metaTreinos: META_SEMANAL_TREINOS,
+    periodoSemana: obterPeriodoSemana(agora),
     totalDuracaoSeg,
     totalCaloriasKcal,
     diasTreinoConcluidos,

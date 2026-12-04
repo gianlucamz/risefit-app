@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   StyleSheet,
   Text,
   View,
@@ -17,12 +18,18 @@ import {
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { BarraInferior } from '../components/BarraInferior';
+import { atualizarUsuarioAPI } from '../services/api';
+import { atualizarUsuarioSessao, useSessao } from '../services/sessao';
 
 export default function ResetPasswordScreen() {
+  const { usuario } = useSessao();
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const [menuAberto, setMenuAberto] = useState(false);
 
   const irPara = (rota: string) => {
@@ -30,7 +37,12 @@ export default function ResetPasswordScreen() {
     router.push(rota as any);
   };
 
-  const handleSavePassword = () => {
+  const handleSavePassword = async () => {
+    if (usuario && !currentPassword.trim()) {
+      Alert.alert('Senha atual', 'Informe sua senha atual para continuar.');
+      return;
+    }
+
     if (newPassword.length < 8) {
       Alert.alert('Senha curta', 'Use pelo menos 8 caracteres, com letras e números.');
       return;
@@ -40,10 +52,41 @@ export default function ResetPasswordScreen() {
       return;
     }
 
-    Alert.alert('Senha atualizada', 'Sua nova senha foi salva com sucesso!', [
+    if (usuario) {
+      try {
+        setSalvando(true);
+        const atualizado = await atualizarUsuarioAPI(usuario.id, {
+          senhaAtual: currentPassword,
+          novaSenha: newPassword,
+        });
+        await atualizarUsuarioSessao(atualizado);
+
+        Alert.alert('Senha atualizada', 'Sua nova senha foi salva com sucesso!', [
+          {
+            text: 'Voltar para Minha conta',
+            onPress: () =>
+              router.canGoBack()
+                ? router.back()
+                : router.replace('/assinatura' as any),
+          },
+        ]);
+      } catch (error) {
+        Alert.alert(
+          'Erro ao atualizar senha',
+          error instanceof Error
+            ? error.message
+            : 'Não foi possível atualizar sua senha.',
+        );
+      } finally {
+        setSalvando(false);
+      }
+      return;
+    }
+
+    Alert.alert('Senha atualizada', 'Sua nova senha foi registrada!', [
       {
         text: 'Ir para o login',
-        onPress: () => router.replace('/' as any),
+        onPress: () => router.replace('/acessesuaconta?modo=login' as any),
       },
     ]);
   };
@@ -87,10 +130,41 @@ export default function ResetPasswordScreen() {
             resizeMode="contain"
           />
 
-          <Text style={styles.title}>Crie uma nova senha</Text>
-          <Text style={styles.subtitle}>
-            Escolha uma senha que você ainda não usou nesta conta.
+          <Text style={styles.title}>
+            {usuario ? 'Atualizar senha' : 'Crie uma nova senha'}
           </Text>
+          <Text style={styles.subtitle}>
+            {usuario
+              ? 'Informe sua senha atual e defina uma nova senha para sua conta.'
+              : 'Escolha uma senha que você ainda não usou nesta conta.'}
+          </Text>
+
+          {usuario && (
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Senha atual</Text>
+              <View style={styles.inputContainer}>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Digite sua senha atual"
+                  placeholderTextColor="#9ca3af"
+                  secureTextEntry={!showCurrentPassword}
+                  value={currentPassword}
+                  onChangeText={setCurrentPassword}
+                  autoCapitalize="none"
+                  editable={!salvando}
+                />
+                <TouchableOpacity
+                  style={styles.toggleButton}
+                  onPress={() => setShowCurrentPassword((prev) => !prev)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.toggleText}>
+                    {showCurrentPassword ? 'Ocultar' : 'Mostrar'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
 
           {/* Campo: Nova senha */}
           <View style={styles.inputGroup}>
@@ -148,11 +222,16 @@ export default function ResetPasswordScreen() {
 
           {/* Botão Principal */}
           <TouchableOpacity
-            style={styles.submitButton}
-            onPress={handleSavePassword}
+            style={[styles.submitButton, salvando && styles.submitButtonDisabled]}
+            onPress={() => void handleSavePassword()}
             activeOpacity={0.85}
+            disabled={salvando}
           >
-            <Text style={styles.submitButtonText}>Salvar nova senha</Text>
+            {salvando ? (
+              <ActivityIndicator size="small" color="#ffffff" />
+            ) : (
+              <Text style={styles.submitButtonText}>Salvar nova senha</Text>
+            )}
           </TouchableOpacity>
 
           {/* Link Voltar */}
@@ -392,6 +471,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 6,
     marginBottom: 22,
+  },
+  submitButtonDisabled: {
+    opacity: 0.7,
   },
   submitButtonText: {
     color: '#ffffff',
